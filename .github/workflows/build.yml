@@ -1,0 +1,122 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Windows exe
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="0.0.${GITHUB_RUN_NUMBER}-dev"; fi
+          echo "VERSION = \"$V\"" > desktop/_build_version.py
+          echo "Version $V"
+
+      - name: Install build tools
+        run: python -m pip install --upgrade pip pyinstaller pywebview
+
+      - name: Build StreamingRemote.exe
+        run: >
+          pyinstaller --noconfirm --onefile --windowed
+          --name StreamingRemote
+          --icon desktop/icon.ico
+          --add-data "web/index.html;web"
+          --paths desktop
+          --hidden-import _build_version
+          desktop/streaming_remote.py
+
+      - name: Self-test the exe
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/StreamingRemote.exe -ArgumentList '--selftest' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Self-test failed (exit $($p.ExitCode))" }
+          "Self-test OK"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/StreamingRemote.exe
+
+  android:
+    name: Android apk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Set version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="0.0.${GITHUB_RUN_NUMBER}-dev"; fi
+          echo "VERSION_NAME=$V" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+
+      - name: Restore signing key
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No signing key secret - building with the debug key"
+          fi
+
+      - name: Build StreamingRemote.apk
+        working-directory: android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle --no-daemon --stacktrace assembleRelease
+
+      - name: Collect apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk StreamingRemote.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: StreamingRemote.apk
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: out
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Streaming Remote ${{ github.ref_name }}
+          files: |
+            out/StreamingRemote.exe
+            out/StreamingRemote.apk
+          body: |
+            **Windows:** download `StreamingRemote.exe` and run it. If SmartScreen says "Windows protected your PC", click **More info -> Run anyway** (the exe isn't code-signed).
+            **Android:** download `StreamingRemote.apk` on the phone, tap it, and allow "Install unknown apps" when asked.

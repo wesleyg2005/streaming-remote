@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Streaming Remote</title>
+<meta name="theme-color" content="#0f1115">
+<style>
+:root{--bg:#0f1115;--panel:#191c22;--key:#252932;--key2:#30353f;--txt:#e9edf3;--dim:#8b93a1;
+--acc:#1f6feb;--acc2:#3b82f6;--ok:#3ecf8e;--err:#ff6b6b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+display:flex;justify-content:center;gap:24px;padding:20px;flex-wrap:wrap;user-select:none}
+.card{background:var(--panel);border-radius:22px;padding:18px;box-shadow:0 10px 40px #0007}
+.remote{width:100%;max-width:330px}
+.apps{width:100%;max-width:340px;max-height:calc(100vh - 40px);display:flex;flex-direction:column}
+@media (max-width:720px){body{padding:12px}.apps{max-height:none}}
+h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:0 0 10px}
+.conn{display:flex;gap:6px;margin-bottom:8px}
+input{flex:1;min-width:0;background:var(--key);border:1px solid #353b46;color:var(--txt);border-radius:10px;padding:9px 10px;font:inherit}
+input:focus{outline:2px solid var(--acc2);border-color:transparent}
+button{font:inherit;color:var(--txt);background:var(--key);border:none;border-radius:12px;cursor:pointer;
+transition:transform .05s,background .15s}
+button:hover{background:var(--key2)}button:active,button.hit{transform:scale(.94);background:var(--acc)}
+.go{padding:0 14px;background:var(--acc)}.go:hover{background:var(--acc2)}
+.status{display:flex;align-items:center;gap:8px;min-height:38px;font-size:12px;color:var(--dim);margin-bottom:10px}
+.dot{width:9px;height:9px;border-radius:50%;background:#555;flex:none}.dot.ok{background:var(--ok)}.dot.err{background:var(--err)}
+.status b{color:var(--txt);font-weight:600}
+.row{display:grid;gap:10px;margin-bottom:10px}.r2{grid-template-columns:1fr 1fr}.r3{grid-template-columns:repeat(3,1fr)}
+.row button{height:46px;font-size:13px}
+.pad{position:relative;width:220px;height:220px;margin:16px auto 18px;border-radius:50%;background:var(--key)}
+.pad button{position:absolute;background:transparent;border-radius:0;font-size:20px;color:var(--dim)}
+.pad button:hover{color:var(--txt);background:transparent}
+.pad button:active,.pad button.hit{color:#fff;background:#ffffff14}
+.pad .u{top:0;left:70px;width:80px;height:70px;border-radius:110px 110px 0 0}
+.pad .d{bottom:0;left:70px;width:80px;height:70px;border-radius:0 0 110px 110px}
+.pad .l{left:0;top:70px;width:70px;height:80px;border-radius:110px 0 0 110px}
+.pad .r{right:0;top:70px;width:70px;height:80px;border-radius:0 110px 110px 0}
+.pad .ok{left:70px;top:70px;width:80px;height:80px;border-radius:50%;background:var(--acc);color:#fff;font-size:15px;font-weight:700}
+.pad .ok:hover{background:var(--acc2)}
+.pwr{background:#5a1f2a}.pwr:hover{background:#7a2a38}
+.txt{display:flex;gap:6px;margin-top:6px}
+.extra summary{cursor:pointer;color:var(--dim);font-size:12px;margin:8px 0}
+.grid{overflow:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding-right:4px}
+.app{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px;background:var(--key);border-radius:12px;font-size:11px;text-align:center}
+.app img{width:100%;aspect-ratio:290/218;object-fit:cover;border-radius:8px;background:#000}
+.app.active{outline:2px solid var(--ok)}
+.empty{color:var(--dim);font-size:12px;padding:20px 0;text-align:center;grid-column:1/-1}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#000c;padding:8px 14px;border-radius:10px;
+font-size:12px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+.toast.show{opacity:1}.toast.err{color:var(--err)}
+.hint{font-size:11px;color:var(--dim);margin-top:10px;line-height:1.6}
+kbd{background:var(--key2);border-radius:4px;padding:0 5px;font-size:10px}
+@media (pointer:coarse){.hint{display:none}}
+@media (hover:none){button:hover{background:var(--key)}.go:hover,.pad .ok:hover{background:var(--acc)}
+  .pwr:hover{background:#5a1f2a}.pad button:hover{background:transparent}}
+</style></head><body>
+
+<div class="card remote">
+  <h2>Player IP</h2>
+  <div class="conn">
+    <input id="ip" list="recent" placeholder="192.168.1.50" autocomplete="off" spellcheck="false">
+    <datalist id="recent"></datalist>
+    <button class="go" id="connect">Connect</button>
+  </div>
+  <div class="status"><span class="dot" id="dot"></span><span id="stat">Not connected</span></div>
+
+  <div class="row r3">
+    <button data-k="Back">&#8592; Back</button>
+    <button data-k="Home">&#8962; Home</button>
+    <button data-k="Power" class="pwr">&#9211; Power</button>
+  </div>
+
+  <div class="pad">
+    <button class="u" data-k="Up" data-rep>&#9650;</button>
+    <button class="l" data-k="Left" data-rep>&#9664;</button>
+    <button class="ok" data-k="Select">OK</button>
+    <button class="r" data-k="Right" data-rep>&#9654;</button>
+    <button class="d" data-k="Down" data-rep>&#9660;</button>
+  </div>
+
+  <div class="row r3">
+    <button data-k="InstantReplay">&#8634; Replay</button>
+    <button data-k="Info">&#10033; Options</button>
+    <button data-k="Search">&#128269; Search</button>
+  </div>
+  <div class="row r3">
+    <button data-k="Rev" data-rep>&#9194;</button>
+    <button data-k="Play">&#9199;</button>
+    <button data-k="Fwd" data-rep>&#9193;</button>
+  </div>
+  <div class="row r3">
+    <button data-k="VolumeDown" data-rep>Vol &minus;</button>
+    <button data-k="VolumeMute">Mute</button>
+    <button data-k="VolumeUp" data-rep>Vol +</button>
+  </div>
+
+  <div class="txt">
+    <input id="text" placeholder="Type text to send (search boxes, logins)">
+    <button class="go" id="sendText">Send</button>
+  </div>
+  <div class="row r2" style="margin-top:8px">
+    <button data-k="Backspace">&#9003; Backspace</button>
+    <button data-k="Enter">&#9166; Enter</button>
+  </div>
+
+  <details class="extra">
+    <summary>TV inputs / channels / power</summary>
+    <div class="row r3">
+      <button data-k="InputHDMI1">HDMI 1</button><button data-k="InputHDMI2">HDMI 2</button><button data-k="InputHDMI3">HDMI 3</button>
+      <button data-k="InputHDMI4">HDMI 4</button><button data-k="InputTuner">Tuner</button><button data-k="InputAV1">AV</button>
+      <button data-k="ChannelDown">Ch &minus;</button><button data-k="FindRemote">Find remote</button><button data-k="ChannelUp">Ch +</button>
+      <button data-k="PowerOff">Power off</button><button data-k="PowerOn">Power on</button>
+    </div>
+  </details>
+
+  <div class="hint">
+    Keyboard: <kbd>&#8593;&#8595;&#8592;&#8594;</kbd> move &middot; <kbd>Enter</kbd> OK &middot; <kbd>Esc</kbd>/<kbd>&#9003;</kbd> Back &middot;
+    <kbd>H</kbd> Home &middot; <kbd>Space</kbd> Play &middot; <kbd>,</kbd> <kbd>.</kbd> Rew/Fwd &middot; <kbd>R</kbd> Replay &middot;
+    <kbd>*</kbd> Options &middot; <kbd>-</kbd> <kbd>=</kbd> Volume &middot; <kbd>M</kbd> Mute
+  </div>
+</div>
+
+<div class="card apps">
+  <h2>Apps <button id="refresh" style="float:right;font-size:11px;padding:3px 8px;border-radius:6px">Refresh</button></h2>
+  <div class="grid" id="apps"><div class="empty">Connect to a player to see its apps</div></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+let connected = false, activeId = "";
+
+function toast(msg, err){const t=$("#toast");t.textContent=msg;t.className="toast show"+(err?" err":"");
+  clearTimeout(t._h);t._h=setTimeout(()=>t.className="toast",err?3500:1200);}
+function setStatus(state, html){$("#dot").className="dot "+(state||"");$("#stat").innerHTML=html;}
+
+// Every call is a GET with query parameters (works for the desktop server and the Android app).
+async function api(path, params){
+  const qs = params ? "?" + new URLSearchParams(params).toString() : "";
+  const r = await fetch(path + qs, {cache:"no-store"});
+  const j = await r.json().catch(()=>({error:"Bad response"}));
+  if(!r.ok || j.error) throw new Error(j.error || ("HTTP "+r.status));
+  return j;
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+async function connect(){
+  const ip = $("#ip").value.trim();
+  if(!ip){toast("Enter the player's IP address",true);return;}
+  setStatus("", "Connecting to "+esc(ip)+"…");
+  try{
+    const d = await api("/api/target", {ip});
+    connected = true;
+    setStatus("ok", `<span><b>${esc(d.info.name||"Player")}</b><br>${esc(d.info.model)} &middot; ${esc(ip)}${d.info.power?" &middot; "+esc(d.info.power):""}</span>`);
+    fillRecent(d.recent);
+    loadApps();
+  }catch(e){connected=false;setStatus("err", esc(e.message));}
+}
+
+function fillRecent(list){$("#recent").innerHTML=(list||[]).map(ip=>`<option value="${esc(ip)}">`).join("");}
+
+async function loadApps(){
+  const g = $("#apps");
+  try{
+    const [apps, act] = await Promise.all([api("/api/apps"), api("/api/active").catch(()=>({id:""}))]);
+    activeId = act.id||"";
+    if(!apps.apps.length){g.innerHTML='<div class="empty">No apps found</div>';return;}
+    g.innerHTML = apps.apps.map(a=>`<button class="app${a.id===activeId?" active":""}" data-app="${esc(a.id)}" title="${esc(a.name)} (id ${esc(a.id)})">
+      <img loading="lazy" src="/api/icon?id=${encodeURIComponent(a.id)}" onerror="this.style.visibility='hidden'"><span>${esc(a.name)}</span></button>`).join("");
+  }catch(e){g.innerHTML=`<div class="empty">${esc(e.message)}</div>`;}
+}
+
+async function press(key, el){
+  if(el){el.classList.add("hit");setTimeout(()=>el.classList.remove("hit"),120);}
+  try{await api("/api/key",{key});}catch(e){toast(e.message,true);}
+}
+
+// Buttons, with hold-to-repeat for arrows / volume / rew / fwd
+document.querySelectorAll("[data-k]").forEach(b=>{
+  let t1,t2;
+  const stop=()=>{clearTimeout(t1);clearInterval(t2);};
+  b.addEventListener("pointerdown",e=>{
+    e.preventDefault(); press(b.dataset.k,b);
+    if(b.hasAttribute("data-rep")){t1=setTimeout(()=>{t2=setInterval(()=>press(b.dataset.k,b),140);},450);}
+  });
+  ["pointerup","pointerleave","pointercancel"].forEach(ev=>b.addEventListener(ev,stop));
+});
+
+$("#apps").addEventListener("click",async e=>{
+  const b=e.target.closest("[data-app]"); if(!b)return;
+  try{await api("/api/launch",{id:b.dataset.app});toast("Launching "+b.textContent.trim());
+    document.querySelectorAll(".app.active").forEach(x=>x.classList.remove("active"));b.classList.add("active");
+  }catch(err){toast(err.message,true);}
+});
+
+$("#connect").onclick=connect;
+$("#refresh").onclick=()=>connected?loadApps():connect();
+$("#ip").addEventListener("keydown",e=>{if(e.key==="Enter")connect();});
+
+async function sendText(){
+  const v=$("#text").value; if(!v)return;
+  try{await api("/api/text",{text:v});toast("Sent text");$("#text").value="";}catch(e){toast(e.message,true);}
+}
+$("#sendText").onclick=sendText;
+$("#text").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();sendText();}});
+
+const KEYMAP={ArrowUp:"Up",ArrowDown:"Down",ArrowLeft:"Left",ArrowRight:"Right",Enter:"Select",Escape:"Back",
+  Backspace:"Back",h:"Home",H:"Home"," ":"Play",",":"Rev",".":"Fwd",r:"InstantReplay",R:"InstantReplay",
+  "*":"Info","-":"VolumeDown","=":"VolumeUp","+":"VolumeUp",m:"VolumeMute",M:"VolumeMute"};
+document.addEventListener("keydown",e=>{
+  if(e.target.tagName==="INPUT"||e.ctrlKey||e.metaKey||e.altKey)return;
+  const k=KEYMAP[e.key]; if(!k)return;
+  e.preventDefault();
+  press(k, document.querySelector(`[data-k="${k}"]`));
+});
+
+// Start: load saved IP and auto-connect
+api("/api/config").then(c=>{fillRecent(c.recent);if(c.ip){$("#ip").value=c.ip;connect();}else{$("#ip").focus();}});
+</script>
+</body></html>
