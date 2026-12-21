@@ -5,6 +5,11 @@ on:
     branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish as a release (e.g. 1.0.0). Leave blank for a test build only."
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -23,7 +28,10 @@ jobs:
       - name: Set version
         shell: bash
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="0.0.${GITHUB_RUN_NUMBER}-dev"; fi
+          V="${{ inputs.version }}"
+          if [ -z "$V" ]; then
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="0.0.${GITHUB_RUN_NUMBER}-dev"; fi
+          fi
           echo "VERSION = \"$V\"" > desktop/_build_version.py
           echo "Version $V"
 
@@ -69,7 +77,10 @@ jobs:
 
       - name: Set version
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="0.0.${GITHUB_RUN_NUMBER}-dev"; fi
+          V="${{ inputs.version }}"
+          if [ -z "$V" ]; then
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="0.0.${GITHUB_RUN_NUMBER}-dev"; fi
+          fi
           echo "VERSION_NAME=$V" >> "$GITHUB_ENV"
           echo "VERSION_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
 
@@ -102,7 +113,7 @@ jobs:
 
   release:
     name: Publish release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.version != '')
     needs: [windows, android]
     runs-on: ubuntu-latest
     steps:
@@ -113,7 +124,10 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
-          name: Streaming Remote ${{ github.ref_name }}
+          tag_name: ${{ inputs.version != '' && format('v{0}', inputs.version) || github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          name: Streaming Remote ${{ inputs.version != '' && format('v{0}', inputs.version) || github.ref_name }}
+          make_latest: true
           files: |
             out/StreamingRemote.exe
             out/StreamingRemote.apk

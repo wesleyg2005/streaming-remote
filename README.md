@@ -50,4 +50,4 @@ android/           Android app (Kotlin, WebView)
 .github/workflows  builds both on every push; a v* tag publishes a release
 ```
 
-Release: `git tag v1.0.1 && git push origin v1.0.1`.
+To publish a release: **Actions → Build → Run workflow**, enter the version (e.g. `1.0.1`), click **Run workflow**. (Pushing a `v*` tag works too.)
